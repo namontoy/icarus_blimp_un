@@ -39,7 +39,12 @@ shapes a stick into a setpoint and runs the checks a flight script runs. The loo
 
 ## What the operator does
 
-Control page, **Fly: Assisted**, then Take off (A on the pad). The sticks, in mode 2:
+**Check the layout first.** The first assisted test (2026-12-01) was flown in mode 2 by an
+operator who expected mode 1: the left stick moved the height instead of the push, which looked
+like an inverted height and a dead surge. Mode 1 puts surge and turn on the left stick and the
+height on the right; the team flies mode 1 from then on, and the page remembers the choice.
+
+Control page, **Fly: Assisted**, then Take off (A on the pad). The sticks, in mode 2 (the default):
 
 | Control | Manual | Assisted |
 |---|---|---|
@@ -51,9 +56,11 @@ Control page, **Fly: Assisted**, then Take off (A on the pad). The sticks, in mo
 | B, Space, Esc, STOP | coast | coast in the air; the blimp falls, so a last resort |
 | D-pad ↑ ↓ | limit ±5 % | height ±0.1 m |
 | D-pad ← → | | trim ∓0.1 gf, also in flight |
+| L1 / R1 | | the Surge box −0.5 / +0.5 gf, also in flight (2026-12-01) |
 
-Height, Surge and Trim are number boxes on the page. The default trim is −0.6 gf, for the new
-battery type. Nothing measures speed, so the way to brake is to pull the right stick back.
+Height, Surge and Trim are number boxes on the page; the pad steps all three. The default trim
+is −0.6 gf, for the new battery type. Nothing measures speed, so the way to brake is to pull the
+surge stick back (the right one in mode 2, the left one in mode 1).
 
 Land is greyed out in manual, because a hold cannot start in the air (Limits, below).
 
@@ -134,8 +141,10 @@ a toy, so those tests say the logic is right and nothing about how the real blim
   the 0.3 m guard then lands it. Keep to clear floor.
 - **Turns creep forward, the nose lags, and the front pair's fixed commands weaken with the
   battery** (docs/flight-tests.md, Known problems): assist inherits all of these.
-- The X and Y buttons, the D-pad's ← → and this page have not run on a Deck. Land is on both X
-  and Y because drivers disagree on those two codes.
+- The X and Y buttons have not run on a Deck. The sticks and the D-pad were checked there on
+  2026-12-01 (Gaming mode, blimp off, the pad read over SSH): every axis reached ±1.00 in the
+  right direction; L1 / R1 stepped the Surge box 3.5 → 4.0 → 3.5 the same day. Land is on both
+  X and Y because drivers disagree on those two codes.
 
 ## First flights
 

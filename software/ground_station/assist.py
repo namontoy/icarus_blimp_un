@@ -92,6 +92,7 @@ TRIM_MAX_GF = 3.0
 TRIM_STEP_GF = 0.1
 SURGE_FULL_DEFAULT_GF = 3.0     # test 5's push; full stick, the trim on top
 SURGE_FULL_MAX_GF = 6.0         # about both front motors at the 40 % ceiling
+SURGE_STEP_GF = 0.5             # one L1 / R1 press on the Deck, and the Surge box's own step
 HOLD_SURGE_MAX_GF = 30.0        # the firmware's 'hold surge' range
 BIAS_TAU_GROUND_S = 20.0        # core/src/params.c's gyro_bias_tau_s
 BIAS_TAU_FLIGHT_S = 600.0       # flight-tests.md: core/ learns the bias in the air until that is fixed

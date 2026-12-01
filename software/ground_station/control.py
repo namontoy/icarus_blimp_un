@@ -92,7 +92,7 @@ MODE_NAMES = {'pc': 'PC', 'deck': 'Steam Deck'}
 LAYOUTS = (('mode2', 'Mode 2: L heave + yaw, R surge', 'left stick: heave and yaw · right stick: surge'),
            ('mode1', 'Mode 1: L surge + yaw, R heave', 'left stick: surge and yaw · right stick: heave'))
 # The ones the page acts on, on their press edge.
-PAD_BUTTONS = ('a', 'b', 'x', 'y', 'start', 'up', 'down', 'left', 'right')
+PAD_BUTTONS = ('a', 'b', 'x', 'y', 'start', 'up', 'down', 'left', 'right', 'lb', 'rb')
 AXES = ('surge', 'yaw', 'heave', 'roll')            # the command's order everywhere on the page
 
 
@@ -193,7 +193,8 @@ LEGEND_ASSIST_PC = (('W / S', 'surge: a push forward / back'), ('A / D, ← / �
 # The buttons only: the pads name the sticks, and the Deck's 800 px have no row to spare.
 LEGEND_ASSIST_DECK = (('A', 'take off (sticks at rest)'), ('X or Y', 'land'), ('B', 'STOP: coast in the air'),
                          ('D-pad ↑ / ↓', 'height ±%.1f m' % Ax.HEIGHT_STEP_M),
-                         ('D-pad ← / →', 'trim −%.1f / +%.1f gf' % (Ax.TRIM_STEP_GF, Ax.TRIM_STEP_GF)))
+                         ('D-pad ← / →', 'trim −%.1f / +%.1f gf' % (Ax.TRIM_STEP_GF, Ax.TRIM_STEP_GF)),
+                         ('L1 / R1', 'surge −%.1f / +%.1f gf' % (Ax.SURGE_STEP_GF, Ax.SURGE_STEP_GF)))
 LEGEND_AUTO_PC = (('L', 'land'), ('Space, Esc', 'STOP: the motors coast in the air'),
                   ('sticks and keys', 'nothing: the course flies itself'))
 LEGEND_AUTO_DECK = (('A', 'fly the course (sticks at rest)'), ('X or Y', 'land'), ('B', 'STOP: coast in the air'),
@@ -389,7 +390,7 @@ class ControlPage(QWidget):
         self.height_in = self._number(Ax.HEIGHT_MIN_M, Ax.HEIGHT_MAX_M, Ax.HEIGHT_STEP_M, Ax.HEIGHT_DEFAULT_M, 2,
                                       'the height to hold, m; in the air it is the setpoint, and the stick and the '
                                       'D-pad move it', self._height_changed)
-        self.surge_in = self._number(0.5, Ax.SURGE_FULL_MAX_GF, 0.5, Ax.SURGE_FULL_DEFAULT_GF, 1,
+        self.surge_in = self._number(Ax.SURGE_STEP_GF, Ax.SURGE_FULL_MAX_GF, Ax.SURGE_STEP_GF, Ax.SURGE_FULL_DEFAULT_GF, 1,
                                      'full stick is this push, gf; test 5 flew 3 gf (about 0.15 m/s after 3 s)',
                                      self._surge_changed)
         self.trim_in = self._number(-Ax.TRIM_MAX_GF, Ax.TRIM_MAX_GF, Ax.TRIM_STEP_GF, Ax.TRIM_DEFAULT_GF, 1,
@@ -845,6 +846,11 @@ class ControlPage(QWidget):
                 self.height_in.setValue(self.height_in.value() + step)
         elif b in ('left', 'right') and self.assisted:
             self.trim_in.setValue(self.trim_in.value() + (Ax.TRIM_STEP_GF if b == 'right' else -Ax.TRIM_STEP_GF))
+        elif b in ('lb', 'rb') and self.kind == 'assisted':
+            # The full-stick push, on the shoulder buttons since 2026-12-01: the
+            # team wanted it without reaching for the touchscreen. Through the
+            # box, so it is remembered and reaches a flight already up (tune()).
+            self.surge_in.setValue(self.surge_in.value() + (Ax.SURGE_STEP_GF if b == 'rb' else -Ax.SURGE_STEP_GF))
         elif b == 'up' and not self.assisted:
             self.limit_in.setValue(self.limit_in.value() + 5)
         elif b == 'down' and not self.assisted:

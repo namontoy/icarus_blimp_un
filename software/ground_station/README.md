@@ -233,7 +233,7 @@ throwaway settings file, so it never changes the remembered window.
   height, the full-stick push and the battery's trim, then *Take off* or A: it sets the bench
   parameters, waits for 60 s of stillness, checks the ToF and climbs. The height stick and the
   D-pad ↑/↓ move the height setpoint, the turn stick swings the nose and it stops when let go, the
-  surge stick pushes on top of the trim (D-pad ←/→), and *Land*, X, Y or L brings the blimp down
+  surge stick pushes on top of the trim (D-pad ←/→) up to the Surge box (L1/R1 ∓0.5 gf), and *Land*, X, Y or L brings the blimp down
   and stops the motors. Every end but two is a landing: Land, the ToF high or silent, a frozen
   window, a lost pad, a link back after more than 3 s. STOP and the spin and tilt kills coast the
   motors in the air. It starts from the floor only, and Land is greyed out in manual, because a
