@@ -120,6 +120,37 @@ USB console). Neither is recommended. A battery monitor on the I²C bus (an INA2
 ADS1115 at `0x48`) was the alternative that costs no pin; on 2026-12-17 the team chose the
 divider, which needs no new part.
 
+### If a pin is ever needed
+
+The PMW3901's MOT pin stays unconnected on purpose (polling is enough, above). If one more pin is
+ever needed, these are the last resorts, each with a cost:
+
+| Option | What you get | What it costs |
+|---|---|---|
+| **GPIO48** (on-board RGB LED) | One general-purpose pin; no ADC | The status LED. Unless the LED is removed or its trace cut, it receives whatever the pin carries and lights up at random |
+| **GPIO43 / 44** (CH343 USB-serial link) | Two pins in theory, one in practice | The `tcview` link used to calibrate the forward camera. The CH343 drives 44 whenever it has power, so only 43 is really usable, and 43 toggles at every boot with the chip's boot messages |
+| **GPIO19 / 20** (native USB) | Two pins | The USB console and flashing over USB. Not recommended |
+| **I/O expander on the I²C bus** (PCF8574 or MCP23017 at `0x20`) | 8 or 16 extra pins, no GPIO used | About 1–2 g and a part to buy. Slow, so it suits signals like XSHUT or an LED, not fast interrupts or PWM |
+
+Try them in that order: the expander first if the signal is slow, GPIO48 if it must be a real
+GPIO. Anything new should hang on the I²C or SPI buses already there, not on new pins.
+
+### For the future: a battery monitor on the I²C bus
+
+The team liked this idea on 2026-12-17 and keeps it for later; v4 uses the dividers because they
+need no new part.
+
+- **INA219 or INA226** (`0x40`–`0x4F`, set by its address pads) measures a rail's voltage and its
+  current through a small shunt. One per battery gives both cells' voltage and current: the
+  logic-rail and motor currents that rev 2, rev 3 and this plan keep asking to measure. The motor
+  rail peaks near 6 A, so its shunt must be sized for that, much smaller than the common 0.1 Ω.
+- **ADS1115** (`0x48`–`0x4B`) is a 16-bit, 4-channel ADC that reads both dividers: voltage only,
+  more precisely than the S3's ADC.
+- Either chip **gives GPIO1 and GPIO3 back**, the only ADC1 pins outside the camera.
+- The bus holds `0x0D`, `0x29`, `0x3C`, `0x68` and `0x76`, so nothing collides in `0x40`–`0x4F`.
+- Cost: about 1–2 g per board, a part to buy and a driver. The part figures here are from the
+  datasheets as remembered, not re-read: check them before buying.
+
 ### Which line goes on which pin
 
 The rule from rev 3 still holds for the motors: a DRV8833 input that reads high at reset runs its
