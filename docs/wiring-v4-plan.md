@@ -1,6 +1,7 @@
 # Wiring v4: one ESP32-S3-WROOM CAM, and a PMW3901 for optical flow
 
-> **Status:** plan, 2026-12-17. Nothing in it has been wired or measured yet.
+> **Status:** plan, 2026-12-17 (the logic battery on GPIO3 added the same day). Nothing in it
+> has been wired or measured yet.
 >
 > **Lineage.** Rev 2 (`docs/inter-board-link-plan.md`, drawn in the artifact «Cableado del
 > blimp, revisión 2») is the wiring that flew: an ESP32-S3-Zero flight controller with a forward
@@ -20,8 +21,12 @@
 > - **VL53L1X XSHUT is no longer wired**, and its pin goes to the PMW3901. **The PMW3901's MOT and
 >   RESET pins are not wired either.** The flow is polled, and the chip is reset over SPI.
 > - The PMW3901 module is fed from **3.3 V**.
+> - **The logic battery gets its own ADC pin, GPIO3** (ADC1_CH2). To free it, the PMW3901's NCS
+>   moves to **GPIO0** and its MISO to **GPIO38** (see "The pin budget"). The microSD slot stays
+>   unused, as in rev 3, but that frees nothing new: its lines are GPIO38–40, already the
+>   PMW3901's.
 >
-> Everything rev 3 decided that these three changes don't touch is kept: the camera pins, the
+> Everything rev 3 decided that these changes don't touch is kept: the camera pins, the
 > shared I²C bus, the motor pins, motors on MCPWM, power and mechanics, and the build phases A–D.
 > This document repeats what a wiring session needs and refers to rev 3 for the reasoning behind
 > it.
@@ -36,11 +41,13 @@ all**:
 flowchart LR
   FC["ESP32-S3-WROOM CAM N16R8<br/>flight controller + forward camera (OV3660)<br/>balloon detector runs here"]
   SENS["MPU-6050 · QMC5883L · BME280 · VL53L1X<br/>I²C on GPIO4/5, shared with the camera's SCCB"]
-  FLOW["PMW3901 module, faces the floor<br/>SPI on GPIO3/38/39/40"]
+  FLOW["PMW3901 module, faces the floor<br/>SPI on GPIO0/38/39/40"]
   DRV["2 × DRV8833 → 4 thrusters"]
+  BAT["Motor and logic battery dividers<br/>ADC1 on GPIO1 and GPIO3"]
   FC --- SENS
   FC -- "SPI2 · mode 3 · ≤ 2 MHz" --- FLOW
   FC --- DRV
+  FC --- BAT
 ```
 
 What this buys:
@@ -91,10 +98,27 @@ interrupt, active low) and NRESET are optional:
   chip over SPI, which is what the common drivers do at init. The module keeps NRESET high itself
   (to be checked, item 4 below).
 
-The fourth line comes from **XSHUT on GPIO38**. That makes four pins: **3, 38, 39, 40**. Nothing
-is spare afterwards, the same as in rev 3. If MOT, RESET, XSHUT or a sensor interrupt is ever
-needed, the only pins left are 43/44 (losing the CH343 bench link that `tcview` uses) or 19/20
-(losing the native USB console). Neither is recommended.
+The fourth line comes from **XSHUT on GPIO38**. A fifth signal is wanted too: **the logic
+battery's voltage**, which rev 2 planned as an optional ADC on the S3-Zero's GPIO3 and never
+wired. It must be an ADC1 pin:
+
+- **ADC1 is GPIO1–10, ADC2 is GPIO11–20.** On this board GPIO4–10 are the I²C bus and the
+  camera, so ADC1 leaves only GPIO1 (the motor battery), GPIO2 (RR IN3) and GPIO3.
+- **ADC2 is out.** Wi-Fi uses ADC2 on the S3, and the blimp's access point is always on, so an
+  ADC2 read can fail while the radio holds it.
+- **Leaving the microSD slot unused frees nothing new.** The slot runs in 1-bit mode on GPIO38,
+  39 and 40 only, which rev 3 already took and v4 gives to the PMW3901.
+
+So GPIO3 goes to the logic battery, and the SPI line it would have carried moves to the only pin
+left on the board, **GPIO0**, the BOOT strap. Only a line that wants to be high at reset can live
+there, and that is NCS. The split is **NCS on 0, MISO on 38, SCLK on 39, MOSI on 40, and the
+logic battery on 3**.
+
+Nothing is spare afterwards. If MOT, RESET, XSHUT or a sensor interrupt is ever needed, the only
+pins left are 43/44 (losing the CH343 bench link that `tcview` uses) or 19/20 (losing the native
+USB console). Neither is recommended. A battery monitor on the I²C bus (an INA219 at `0x40` or an
+ADS1115 at `0x48`) was the alternative that costs no pin; on 2026-12-17 the team chose the
+divider, which needs no new part.
 
 ### Which line goes on which pin
 
@@ -104,18 +128,26 @@ one of them matters: **NCS must be high whenever the S3 is not talking to the ch
 reads whatever SCLK and MOSI do during boot as commands. The init sequence resets the chip
 anyway, but it is better if it never sees garbage.
 
-- **GPIO38 → NCS, with a 10 kΩ pull-up to 3V3.** GPIO38 is the microSD slot's CMD line on this
-  board, and may already have a pull-up; the external 10 k makes NCS high at reset regardless.
-  The firmware drives NCS as a plain GPIO, not through the SPI peripheral (see "Firmware
-  consequences": the PMW3901 needs delays with NCS held low).
+- **GPIO0 → NCS, with a 10 kΩ pull-up to 3V3.** GPIO0 must read high at reset, or the chip
+  starts in download mode; NCS must be high at reset, so that the sensor ignores the bus. One
+  pull-up serves both. Only the S3 and the pull-ups ever touch the line, so nothing can pull it
+  low during boot. Pressing BOOT only selects the sensor, which does no harm, and flashing goes
+  over native USB without the button. The firmware drives NCS as a plain GPIO, not through the
+  SPI peripheral (see "Firmware consequences": the PMW3901 needs delays with NCS held low). A
+  motor line could not go here, because the pin is high at reset, and neither could MISO: a
+  sensor that drove MISO low before its init would stop the boot.
+- **GPIO38 → MISO.** MISO is the only line the S3 never drives. GPIO38 is the microSD slot's CMD
+  line and may have a pull-up, which is harmless on an input.
 - **GPIO39 → SCLK.** The PMW3901 uses SPI mode 3, where the clock rests high, so a pull-up on
   the SD line does no harm.
 - **GPIO40 → MOSI.** Same reasoning: a pull-up is harmless on a line that only matters while NCS
   is low.
-- **GPIO3 → MISO.** MISO is the only line the S3 never drives. GPIO3 is a strap pin (JTAG
-  source), and the strap is read only if the `STRAP_JTAG_SEL` eFuse has been burned, which
-  factory chips have not. Even then it would only change the JTAG routing, not stop the boot.
-  So a floating MISO on GPIO3 at reset is harmless (checked by item 5 below).
+- **GPIO3 → the logic battery, ADC1_CH2.** A 100 k + 100 k divider after S2 with 100 nF to GND,
+  the same as the motor battery's on GPIO1, so a full cell (4.2 V) reads 2.1 V, inside the ADC's
+  range at 12 dB attenuation. GPIO3 is a strap pin (JTAG source), and the strap is read only if
+  the `STRAP_JTAG_SEL` eFuse has been burned, which factory chips have not. Even then the
+  divider's mid-level would only change the JTAG routing, not stop the boot (checked by item 5
+  below).
 
 GPIO39 and 40 are also the pad-JTAG pins MTCK and MTDO. With factory eFuses, JTAG goes over USB
 and these pins are plain GPIOs. Their reset-time pulls are to be measured (item 3).
@@ -133,12 +165,12 @@ free.
 |---|---|---|
 | 1 | ADC: motor battery, after S1, 100 k + 100 k divider, 100 nF to GND | same |
 | 2 | DRV8833 #2 IN3 (RR) | same |
-| 3 | **PMW3901 MISO** | was PING))) SIG |
+| 3 | **ADC: logic battery**, after S2, 100 k + 100 k divider, 100 nF to GND | was PING))) SIG |
 | 4 / 5 | I²C SDA / SCL: MPU-6050, QMC5883L, BME280, VL53L1X **and the camera's SCCB** | same pins; sensor set updated (below) |
 | 6–13, 15–18 | camera (on board) | same |
 | 14 | DRV8833 #2 IN4 (RR) | same |
 | 21 | DRV8833 #1 IN4 (RL) | same |
-| 38 | **PMW3901 NCS**, 10 kΩ pull-up to 3V3 | was VL53L1X XSHUT |
+| 38 | **PMW3901 MISO** | was VL53L1X XSHUT |
 | 39 | **PMW3901 SCLK** | was UART1 TX → CAM-DOWN |
 | 40 | **PMW3901 MOSI** | was UART1 RX ← CAM-DOWN |
 | 41 / 42 | DRV8833 #1 IN1 / IN2 (FL) | same |
@@ -148,7 +180,7 @@ free.
 | 19 / 20 | native USB: console and flashing | same |
 | 43 / 44 | UART0 ↔ CH343: bench link for `tcview` | same |
 | 35–37 | octal PSRAM | n/a |
-| 0 | BOOT button | same |
+| 0 | **PMW3901 NCS**, 10 kΩ pull-up to 3V3; still the BOOT strap and button | was the BOOT button only |
 | — | VL53L1X XSHUT and INT, MPU-6050 INT, QMC5883L DRDY, **PMW3901 MOT and NRESET** | **unconnected** |
 
 The motor map is rev 3's, so the MCPWM table there (`docs/s3-wroom-cam-wiring-plan.md`, "Motors
@@ -157,14 +189,16 @@ carries FR and RR, so a driver fault costs one side. The driver names follow `mo
 the link packets. Their mirroring against `core/`'s frame stays in the motor map (`motormap`,
 AGENTS.md), never in the wiring.
 
-### The same four pins on the S3-Zero
+### The S3-Zero takes the same wiring but for one pin
 
 GPIO3, 38, 39 and 40 are all free on the S3-Zero as well (checked in the firmware 2026-12-17:
 nothing in `i2c_tools` uses them; GP3 is an edge pad, 38–40 are back pads), and the downward
-camera's wire to GPIO18 is no longer needed there either. So **the PMW3901 can be wired to the
-v2 board with the same pin numbers**, and the driver, the console command and the flow data can
-be proven on the vehicle that flies today, before the board change (Phase 0 below). The Kconfig
-defaults then hold for both boards.
+camera's wire to GPIO18 is no longer needed there either. GPIO0 is only the S3-Zero's BOOT
+button, not a pad, so there **NCS goes to the spare back pad GPIO41**, which the firmware does not
+use either. Everything else lands on the same pin numbers, so **the PMW3901 and the logic-battery
+divider can be wired to the v2 board**, and the driver, the console command, the flow data and
+the second battery reading can be proven on the vehicle that flies today, before the board
+change (Phase 0 below). NCS is a Kconfig default per board; the other defaults hold for both.
 
 ---
 
@@ -217,6 +251,8 @@ Rev 3's section applies, with these changes:
   A module fed at 3.3 V normally ties VDDIO to 3.3 V, so its pins match the S3's. If the module
   ties VDDIO to its 1.9 V regulator instead, the S3's 3.3 V outputs would need level shifting.
   Item 4 below checks it.
+- **The logic-battery divider** sits after S2, like the motor battery's after S1, so it draws
+  nothing with the switch open and about 21 µA (4.2 V over 200 kΩ) with it closed.
 - **Removed loads on the 5 V step-up:** the downward camera and the PING))). The step-up and F2
   keep their rev 2 sizes; nothing needs re-sizing for v4. The peak current is lower than rev 3's,
   by reasoning; measure it before trusting that.
@@ -285,7 +321,8 @@ New for v4:
 | `sensor_stream.c` | Owns the PMW3901 like the I²C chips and burst-reads it on every 50 Hz sample. The chip accumulates between reads, so reading at the loop's rate loses nothing |
 | `ctl_types.h`, `capture.c`, `software/blimp_log.py` | The raw record carries ΔX, ΔY, SQUAL and shutter in the slot the downward camera's rows use today. The capture format changes, so `blimp_log.py` must decode both formats |
 | `link_protocol.h`, `mock_blimp.py`, ground station | Optional, later: flow fields in `LINK_PKT_SENSORS` for the Flight page |
-| `Kconfig.projbuild` | `FLOW_SPI_SCLK` 39, `MOSI` 40, `MISO` 3, `NCS` 38, clock 1 MHz; `CTL_FLOW_AXES`, a mounting map like `CTL_IMU_AXES` |
+| `Kconfig.projbuild` | `FLOW_SPI_SCLK` 39, `MOSI` 40, `MISO` 38, `NCS` 0 (41 on the S3-Zero), clock 1 MHz; `CTL_FLOW_AXES`, a mounting map like `CTL_IMU_AXES` |
+| `cmd_battery.c`, "Battery monitor" menu | A second channel on the same ADC1 unit: the logic battery on GPIO3 (ADC1_CH2), with its own divider ratio, sampled in the same control tick and logged in the capture next to the motor battery (another record field, so `blimp_log.py` again). The `battery` command prints both. Nothing acts on it until the low-battery latch, as for the motor battery |
 | `cmd_tof.c` | No XSHUT pin on the flight board; `-x` stays as a bench option |
 | `cmd_ping.c` | Stays out of SRCS; its header comment says v4 dropped it |
 | `cam_link.c`, `flow_row.c`, `CONFIG_CAM_DOWN_UART_*` | The downward camera's UART2 reader retires from the flight build. (The forward camera's UART1 reader retires with the board change, as in rev 3, because that camera is on the board) |
@@ -297,8 +334,9 @@ New for v4:
 
 ## Phases
 
-**0. The PMW3901 on the S3-Zero (v2), before the board change.** Wire it to GPIO3/38/39/40 on
-the board that flies today, with the 10 k pull-up on NCS. Disconnect the downward camera's wire
+**0. The PMW3901 on the S3-Zero (v2), before the board change.** Wire it to the board that flies
+today: NCS on GPIO41 with its 10 k pull-up, MISO on 38, SCLK on 39, MOSI on 40. Wire the
+logic-battery divider to GPIO3. Disconnect the downward camera's wire
 from GPIO18. Bring up `pmw3901.c`, `flow` and the capture slot. Then measure what v4 depends on:
 SQUAL over the floors available, at 0.5 m and at 2.0–2.3 m, in the room's light. Also measure
 the counts against a known displacement on the rail used for `optflow_cam`
@@ -319,12 +357,14 @@ changes. Repeat the Phase 0 checks with the camera streaming.
 
 | Stage | Check |
 |---|---|
-| 0, wiring | With the S3 in reset and through a power-up, NCS (GPIO38) stays high; the product ID reads `0x49` and the inverse `0xB6` on every boot, 20 boots in a row |
+| 0, wiring | With the S3 in reset and through a power-up, NCS stays high; the product ID reads `0x49` and the inverse `0xB6` on every boot, 20 boots in a row |
+| 0, battery | `battery` reads both cells; each matches a multimeter at the cell, and the error is recorded |
 | 0, data | `flow -n 200` over a textured floor: SQUAL well above the driver's floor; ΔX/ΔY change sign with the direction of motion; with the sensor covered or over a plain surface, rows read "no measurement", never zero motion |
 | 0, height | SQUAL and count noise at 0.5, 1.0, 2.0 and 2.3 m over the same floor, in the room's light, written down with the lux figure if a meter is available |
 | 0, scale | Counts per metre on the rail at a measured height, against the formula from the datasheet's FOV; both recorded |
 | 0, capture | A capture with the blimp moved by hand decodes in `blimp_log.py` with flow and ToF in the same records |
 | A–D | Rev 3's verification table, with the OV3660's sensor PID in place of the OV2640's |
+| E, boot | With the PMW3901 attached, the board boots normally 20 times in a row from power-up, from the RST button and from `esp_restart` (GPIO0 is a strap: a low there means download mode), and still enters download mode when BOOT is held |
 | E | Phase 0's checks on the new board while the camera streams; the scope on SCLK at the PMW3901 end shows clean edges; 1 h of 50 Hz flow + IMU + ToF reads with zero SPI or I²C errors; loop period and execution time (`ctl`) with and without the flow reads |
 | Power | 3V3 current with the PMW3901 attached; logic-cell current with the camera streaming, compared with rev 3's estimate |
 | Mass | Weigh the PMW3901 module and its harness, and the whole gondola, before and after |
@@ -338,14 +378,17 @@ changes. Repeat the Phase 0 checks with the camera streaming.
    XSHUT must read high (about 2.8–3.3 V), as the Cableado asks. If not, fit 10 kΩ from XSHUT to
    3V3 on the breakout. v4 has no pin to drive it.
 3. **Meter GPIO38/39/40 to 3V3 and to GND** on the unpowered board, to find any microSD pull-ups,
-   and keep the slot empty. Measure the reset-time level of GPIO3/38/39/40 once powered.
+   and keep the slot empty. Measure the reset-time level of GPIO0/38/39/40 once powered.
 4. **Read the PMW3901 module.** Write down its pin names from the silkscreen. Check that VCC
    takes 3.3 V and that VDDIO, the level of its SPI pins, is that 3.3 V and not its 1.9 V core
    rail. Check whether it has its own pull-ups on NCS or NRESET. Read the product ID on the
    bench (Phase 0) before mounting it.
 5. **GPIO3's strap eFuse** (`STRAP_JTAG_SEL` not burned), on both the S3-Zero and the S3-WROOM
-   CAM, before MISO goes on it.
-6. **Count the pins, once more.** v4 leaves no spare GPIO. MOT, RESET, XSHUT and every sensor
+   CAM, before the battery divider goes on it.
+6. **Find GPIO0 on the header.** The plan assumes the board breaks GPIO0 out (Freenove's pinout
+   does). Read the silkscreen, and look at what else sits on GPIO0 besides the BOOT button and
+   its pull-up, such as a capacitor; the S3 drives NCS push-pull, so a small one does no harm.
+7. **Count the pins, once more.** v4 leaves no spare GPIO. MOT, RESET, XSHUT and every sensor
    interrupt stay unconnected. If any of them is ever needed in flight, decide it before
    soldering: the only pins left are 43/44 (no `tcview` over the CH343) or 19/20 (no USB
    console).
@@ -360,7 +403,10 @@ changes. Repeat the Phase 0 checks with the camera streaming.
 - The module's VDDIO, its pull-ups and its current (item 4).
 - How the PMW3901 performs at 2.0–2.3 m, in the venue's light and over the venue's floor. It is
   the main open risk of v4, and Phase 0 measures what can be measured before the race.
-- The reset-time levels of GPIO3/38/39/40 and any microSD pull-ups on this board (item 3).
+- The reset-time levels of GPIO0/38/39/40 and any microSD pull-ups on this board (item 3).
+- That this board breaks GPIO0 out, and what else loads it (item 6).
+- That Wi-Fi makes ADC2 reads unreliable on the S3: from Espressif's ADC documentation as
+  remembered, not re-read for this plan. It only decides that the second battery goes on ADC1.
 - That a 10–20 cm SPI harness at 1–2 MHz needs no series resistor (Verification E).
 - The licences of the driver sources named above, at the time of copying.
 - The VL53L1X's range at 2.25 m under room light, already an open question (CLAUDE.md,
