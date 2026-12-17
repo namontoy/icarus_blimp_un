@@ -1,5 +1,9 @@
 # Wired link: two ESP32-CAMs → ESP32-S3 flight controller
 
+> **Rev 2, the wiring that flew.** Its successors: rev 3 (`docs/s3-wroom-cam-wiring-plan.md`,
+> never built) and v4 (`docs/wiring-v4-plan.md`, 2026-12-17), which has one MCU and no
+> inter-board link, so this plan's UART protocol is not needed for the v4 flight build.
+
 > **Pin source of truth:** `docs/artifacts/Cableado del blimp (Emma).md` (the
 > "Cableado", 9 Oct 2026). Every S3 and CAM pin it assigns is used here
 > unchanged. Pins it does not assign — the downward camera, the PING))) backup

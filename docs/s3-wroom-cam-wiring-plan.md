@@ -1,6 +1,8 @@
 # Wiring revision 3: one ESP32-S3-WROOM N16R8 CAM replaces the S3-Zero and the forward ESP32-CAM
 
 > **Status:** proposal, 2026-10-19. Nothing here has been wired or measured yet.
+> **Never built; succeeded by `docs/wiring-v4-plan.md` (2026-12-17)**, which keeps this
+> board and pin map but drops the downward camera and the PING))) for a PMW3901 on SPI.
 > **Supersedes** the S3 pin map, the CAM-FWD wiring and the two-UART decision in
 > `docs/inter-board-link-plan.md` (rev 2, drawn in the artifact «Cableado del
 > blimp, revisión 2»). It **keeps** that plan's CAM-DOWN wiring, protocol,
